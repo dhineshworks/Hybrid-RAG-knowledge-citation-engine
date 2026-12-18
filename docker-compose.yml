@@ -1,0 +1,54 @@
+version: "3.8"
+
+services:
+  # ---------------------------------------------------------------- database
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: citeflow-db
+    environment:
+      POSTGRES_USER: citeflow
+      POSTGRES_PASSWORD: citeflow
+      POSTGRES_DB: citeflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - citeflow_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U citeflow -d citeflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------- backend
+  backend:
+    build: ./backend
+    container_name: citeflow-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - USE_IN_MEMORY_STORE=false
+      - DATABASE_URL=postgresql+psycopg://citeflow:citeflow@db:5432/citeflow
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+      - OPENAI_LLM_MODEL=gpt-4o-mini
+      - COHERE_API_KEY=${COHERE_API_KEY}
+      - CORS_ORIGINS=http://localhost:3000
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- frontend
+  frontend:
+    build: ./frontend
+    container_name: citeflow-frontend
+    depends_on:
+      - backend
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  citeflow_pgdata:
